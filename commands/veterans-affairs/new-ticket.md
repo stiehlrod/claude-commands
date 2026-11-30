@@ -22,12 +22,47 @@ Ask the user:
 After getting ticket info, apply labels to the GitHub issue before touching git:
 
 ```bash
-gh issue edit <number> --add-label "backend" --repo department-of-veterans-affairs/va.gov-team
+GH_HOST=va.ghe.com gh issue edit <number> --add-label "backend" --repo software/va.gov-team
 ```
 
 - Always add `backend` label
 - Verify the command succeeded (non-zero exit = report the error and ask user to apply manually)
 - Show: `Labels applied: backend`
+
+### Step 1c: Move Ticket to In Progress
+
+Set the ticket's Status to **In Progress** on the Platform SRE Team board (project #358 in the `software` org on va.ghe.com). Do this without asking for confirmation.
+
+```bash
+ITEM_ID=$(GH_HOST=va.ghe.com gh project item-add 358 --owner software \
+  --url https://va.ghe.com/software/va.gov-team/issues/<number> --format json --jq .id)
+GH_HOST=va.ghe.com gh project item-edit --project-id PVT_kwDOAAEG5c1Ayg --id "$ITEM_ID" \
+  --field-id PVTSSF_lADOAAEG5c1Ays4ABAWs --single-select-option-id d7cade6e
+```
+
+- `item-add` returns the existing item ID when the ticket is already on the board, so it is safe to run either way
+- `d7cade6e` is the **In Progress** option of the Status field. If the edit fails with an unknown option error, look the ID up again and retry:
+  ```bash
+  GH_HOST=va.ghe.com gh project field-list 358 --owner software --format json \
+    --jq '.fields[] | select(.name=="Status") | .options[] | select(.name=="In Progress") | .id'
+  ```
+- Verify the move by reading the status back, and only report it as moved if this prints `In Progress`:
+  ```bash
+  GH_HOST=va.ghe.com gh api graphql -f query='
+  query($num: Int!) {
+    repository(owner: "software", name: "va.gov-team") {
+      issue(number: $num) {
+        projectItems(first: 10) {
+          nodes { project { id } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } }
+        }
+      }
+    }
+  }' -F num=<number> --jq '.data.repository.issue.projectItems.nodes[] | select(.project.id == "PVT_kwDOAAEG5c1Ayg") | .fieldValueByName.name'
+  ```
+- If it fails with a scope error, tell the user to run `! GH_HOST=va.ghe.com gh auth refresh -s project` and continue with the git steps
+- If it fails for any other reason, report the actual error and continue with the git steps. Never report the ticket as In Progress unless the read-back confirmed it
+- Do not assign the ticket to anyone in this step
+- Show: `Status: In Progress`
 
 ### Step 2: Check Current State
 
@@ -65,6 +100,7 @@ Show confirmation:
 Branch: <branch-name>
 Based on: master (latest)
 Status: Clean
+Board: In Progress
 
 🔗 PR linking format:
    Title: [software/va.gov-team#<number>] description
@@ -250,6 +286,9 @@ Bot:
 Applying labels to #123456...
 Labels applied: backend ✓
 
+Moving #123456 to In Progress...
+Status: In Progress ✓
+
 Checking current state...
 
 Current branch: master
@@ -261,6 +300,7 @@ Creating branch from latest master...
 Branch: 123456-add-virus-scanning-for-uploads
 Based on: master (latest)
 Status: Clean
+Board: In Progress
 
 🔗 PR linking format:
    Title: [software/va.gov-team#123456] Add virus scanning for uploads
