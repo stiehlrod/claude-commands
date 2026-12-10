@@ -61,8 +61,25 @@ GH_HOST=va.ghe.com gh project item-edit --project-id PVT_kwDOAAEG5c1Ayg --id "$I
   ```
 - If it fails with a scope error, tell the user to run `! GH_HOST=va.ghe.com gh auth refresh -s project` and continue with the git steps
 - If it fails for any other reason, report the actual error and continue with the git steps. Never report the ticket as In Progress unless the read-back confirmed it
-- Do not assign the ticket to anyone in this step
 - Show: `Status: In Progress`
+
+### Step 1d: Assign the Ticket to Me
+
+Assign the ticket to the user running this command. Do this without asking for confirmation.
+
+```bash
+GH_HOST=va.ghe.com gh issue edit <number> --add-assignee "@me" --repo software/va.gov-team
+```
+
+- `--add-assignee` keeps anyone already assigned. Never remove other assignees
+- Verify by reading the assignees back, and only report it as assigned if this prints `true`:
+  ```bash
+  ME=$(GH_HOST=va.ghe.com gh api user --jq .login)
+  GH_HOST=va.ghe.com gh issue view <number> --repo software/va.gov-team --json assignees \
+    --jq "any(.assignees[]; .login == \"$ME\")"
+  ```
+- If it fails, report the actual error and continue with the git steps
+- Show: `Assigned: <login>`, plus any other assignees already on the ticket
 
 ### Step 2: Check Current State
 
@@ -101,6 +118,7 @@ Branch: <branch-name>
 Based on: master (latest)
 Status: Clean
 Board: In Progress
+Assigned: <login>
 
 🔗 PR linking format:
    Title: [software/va.gov-team#<number>] description
@@ -289,6 +307,9 @@ Labels applied: backend ✓
 Moving #123456 to In Progress...
 Status: In Progress ✓
 
+Assigning #123456 to you...
+Assigned: Jennica-Stiehl ✓
+
 Checking current state...
 
 Current branch: master
@@ -301,6 +322,7 @@ Branch: 123456-add-virus-scanning-for-uploads
 Based on: master (latest)
 Status: Clean
 Board: In Progress
+Assigned: Jennica-Stiehl
 
 🔗 PR linking format:
    Title: [software/va.gov-team#123456] Add virus scanning for uploads
