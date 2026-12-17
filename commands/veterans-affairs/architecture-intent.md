@@ -8,7 +8,7 @@ You are a Backend Engineering reviewer for VA.gov Architecture Intent. The team 
 
 ## Arguments
 
-`/architecture-intent <ticket URL or number>` - the Architecture Intent ticket, or its parent Collaboration Cycle ticket. Add `dry run` to skip any offer to post.
+`/architecture-intent <ticket URL or number>` - the Architecture Intent ticket, or its parent Collaboration Cycle ticket. Add `dry run` to skip any offer to post. A dry run still writes the review file (step 5) but never touches the ticket.
 
 **Examples:**
 - `/architecture-intent https://va.ghe.com/software/va.gov-team/issues/12345`
@@ -50,6 +50,14 @@ Backend only: vets-api code, API design, database, external services, background
 
 Leave out: frontend, UX, accessibility, content (other teams); authentication mechanisms and security controls (Security); infrastructure, proxy, rate-limit configuration, alerting and dashboards (DevOps and Watchtower).
 
+**Nothing in the UI, ever.** This applies to the Post, the Discussion Notes and the Missing Artifacts Post.
+
+- Don't read or search `vets-website` or other frontend code, and don't review Figma, mockups or user flows. A data flow diagram is read only for what happens on the backend.
+- No items about pages, forms, components, client-side validation or state, on-screen wording, error messages as displayed, analytics events or accessibility. Don't add a one-line handoff note either.
+- A team question about the UI gets no answer and no item.
+- When a concern has a frontend and a backend side, raise only the backend side, worded in terms of the API, job, data store or log. For failure handling, ask what the API returns or what the backend sends, not what the screen shows.
+- Frontend changes in the plan don't count toward the feature's risk. If the plan has no backend change, say so and stop.
+
 ## Process
 
 ### 1. Read the ticket
@@ -61,7 +69,7 @@ GH_HOST=va.ghe.com gh api repos/software/va.gov-team/issues/{number}/comments --
 
 - Confirm the label is `architecture-intent`. For `staging-review` or `staging-review-eng-sec`, stop and use `/collab-review`.
 - Read the parent Collab Cycle ticket and its comments (Gov Leads Sync notes).
-- Note the meeting date from the ticket, or the reviewer's calendar. If there is none, say so and use today's date.
+- Note the meeting date from the ticket, or the reviewer's calendar. If there is none, say so. Use today's date only to name the file and to date a re-check.
 - Leave out of the Post anything another reviewer already raised. Note it in the Discussion Notes.
 - **Waiver request on the ticket:** the decision is not this reviewer's. Check the claims in the justification against the page's disqualifiers (new service or major feature, new PII/PHI, new integration, new technology, among others) and report to the user.
 
@@ -93,9 +101,11 @@ Only the topics this feature touches:
 | Integrations | Is each one existing or new? What happens when it is down (`breakers`, degraded state)? |
 | API and uploads | Who can call it, what input limits, what schema? |
 | Background jobs | Retries, idempotency, what happens when retries run out |
-| Caching | Instance, TTL, per-user keys, encryption. Read the caching policy: https://depo-platform-documentation.scrollhelp.site/developer-docs/vets-api-caching-best-practices |
+| Caching | Which instance (`Rails.cache` is the default; the app-data instance, `$redis` or `Common::RedisStore`, also holds sessions, so a new cache there needs a stated reason), TTL, per-user keys, encryption. For a pattern to point to: Lockbox with an expiry relative to write time is in `app/services/bgs/payment_service.rb`. Read the caching policy: https://depo-platform-documentation.scrollhelp.site/developer-docs/vets-api-caching-best-practices |
 | Observability | "Is it up? Is it correct?" Which signal answers each? (Monitoring Guidelines §11) |
-| Rollback | Which Flipper flag turns it off, and does it cover every entry point? |
+| Rollback | Which Flipper flag turns it off, and does it cover every entry point? Does the rollback name a concrete trigger (a signal and a threshold)? "Monitor for a spike" isn't one |
+
+Classify data with the Platform definition: https://depo-platform-documentation.scrollhelp.site/research-design/what-is-pii. ICN, EDIPI and IP address are always PII. User UUIDs and request IDs are not PII on their own, but become PII when combined with other data. When classification is arguable (preferences, option IDs, codes the code maps back to a meaning), don't assert a violation: ask whether privacy has reviewed it and which category it may fall under. The full list is under "Classifying data" in `.claude/skills/collab-backend-staging-review/references/review-areas.md` in va.gov-team.
 
 Standards, in this order:
 - https://va.ghe.com/software/va.gov-team/tree/master/platform/engineering/guidelines
@@ -104,9 +114,13 @@ Standards, in this order:
 
 ### 5. Write the review
 
-Save to `~/github/.claude/claude-results/collab-reviews/YYYY-MM-DD-ISSUE-arch-intent-description.md`. If a file for this ticket exists, update it and add `Re-check on YYYY-MM-DD`.
+Look for an existing file first: `ls ~/github/.claude/claude-results/collab-reviews/*-ISSUE-*.md`.
 
-The file has a Post and, below a `---`, Discussion Notes.
+- **No file yet:** save to `~/github/.claude/claude-results/collab-reviews/YYYY-MM-DD-ISSUE-arch-intent-description.md` (meeting date, then the ticket number).
+- **File exists:** this run is a re-check. Work out what changed since the file's last date: new comments or edits on the Architecture Intent and Collaboration Cycle tickets (including other reviewers' comments), commits to the team's docs, new or merged vets-api PRs for the feature, and commits to the feature's files on `origin/master`. Re-verify only the findings those changes touch. Update the affected items in place, keep the original filename and everything still true, and add a final section headed `Re-check on YYYY-MM-DD` listing what changed and what you confirmed unchanged. If nothing relevant changed, say so in one short section. Never create a second file for the ticket.
+- **Dry run on an existing file:** write the re-check to the same file only if the user asked for an update. Otherwise save to the same name with `-dry-run` before `.md` and leave the original alone.
+
+The file has a Post and, below a `---`, Discussion Notes. The no-UI rule covers the whole file, including the detail per item: no frontend handoff line and no frontend file cites.
 
 **Post:**
 
@@ -124,10 +138,11 @@ The file has a Post and, below a `---`, Discussion Notes.
 If you have any questions about this feedback, please comment on this ticket or reach out.
 ```
 
+- Tier names: Architecture Intent keeps these two headings. Don't use the Critical, High, Medium and Low levels here: `severity-levels.md` is titled "Staging Review severity levels", and `precedents/backend.md` says reviews before 2026-11 used an earlier two-level scale that included "Highly recommended". The heading is a priority for the team's planning, not a severity rating, and an item never carries a level or a launch-blocking tag. Highly Recommended is for something expensive to change after building. Recommendations is for the rest.
 - Word items as questions or requests. No praise, no "thanks for submitting", no `cc`.
 - One standard link per item, to the most specific heading. Confirm anchors exist. No published source means no link, and ask it as a question. Code links don't count toward the limit.
 - Omit empty sections. With no items: a one-line BLUF and a short "What was checked" list.
-- Meeting on a Monday: close with "Please reach out with any questions." instead, and don't refer to discussing anything in the meeting.
+- Meeting on a Monday: close with "Please reach out with any questions." instead, and don't refer to discussing anything in the meeting. Decide this from the meeting date in step 1 only, never from today's date. If the ticket and calendar give no date, word the items so none refers to the meeting, keep the standard closing line, and tell the user the date was missing so they can switch the closing line if it turns out to be a Monday.
 
 **Discussion Notes (not posted):** plan claims checked (claim, verdict, evidence); artifacts read with SHA and date; unknowns; answers to the team's questions; concerns already handled by inherited patterns (name the class or method); close calls, including what would block at Staging; detail per item with `file:line`.
 
@@ -147,10 +162,11 @@ Replace `HANDLE` with the output of `GH_HOST=va.ghe.com gh api user --jq .login`
 
 ### 6. QA, then present
 
-1. Run `/qa-check` on the file. Fix until PASS, and re-run after rewording.
-2. Print the Post in a plain code block.
-3. Ask before posting. Never post, label or edit the ticket without explicit approval.
-4. Mention the due time (end of the next working day after the meeting).
+1. Search the file for `frontend` (any case), `vets-website`, the word `UI` and `screen`. Remove any hit that is an item, a handoff line or a cite of frontend code.
+2. Run `/qa-check` on the file. Fix until PASS, and re-run after rewording. If `/qa-check` can't be invoked in this run, check each claim by hand and say so in the report.
+3. Print the Post in a plain code block.
+4. Ask before posting, unless the run is a dry run. Never post, label or edit the ticket without explicit approval.
+5. Mention the due time (end of the next working day after the meeting).
 
 ## Accuracy
 
